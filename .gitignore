@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+backend/venv/
+__pycache__/
+*.pyc
+
+# Environment Files
+.env
+.env.local
+
+# IDEs and Tools
+.vscode/
+.idea/
+.DS_Store
+
+# Build Output
+dist/
+build/
+backend/app.db

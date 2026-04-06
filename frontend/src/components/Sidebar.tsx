@@ -1,0 +1,55 @@
+import React from 'react';
+
+interface SidebarProps {
+  algorithms: string[];
+  activeAlgo: string | null;
+  onSelect: (algo: string) => void;
+  isLightMode: boolean;
+  toggleTheme: () => void;
+  progress: Record<string, boolean>;
+  username: string | null;
+  onLoginClick: () => void;
+  onLogout: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ 
+  algorithms, activeAlgo, onSelect, isLightMode, toggleTheme,
+  progress, username, onLoginClick, onLogout 
+}) => {
+  return (
+    <aside className="sidebar glass-panel" style={{ justifyContent: 'space-between' }}>
+      <div>
+        <div className="sidebar-header">
+          <h1>🧠 Explainer</h1>
+          <button className="theme-toggle" onClick={toggleTheme} title="Toggle Theme">
+            {isLightMode ? '🌙' : '☀️'}
+          </button>
+        </div>
+        <ul className="algo-list">
+          {algorithms.map((algo) => (
+            <li
+              key={algo}
+              className={`algo-item ${activeAlgo === algo ? 'active' : ''}`}
+              onClick={() => onSelect(algo)}
+              style={{ display: 'flex', justifyContent: 'space-between' }}
+            >
+              <span>{algo}</span>
+              {progress[algo] && <span title="Quiz Passed!">✅</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div style={{ marginTop: 'auto', paddingTop: '20px', borderTop: '1px solid var(--border)' }}>
+        {username ? (
+          <div>
+            <p style={{ color: 'var(--text-main)', marginBottom: '12px', fontWeight: 600 }}>👤 {username}</p>
+            <button className="send-btn" style={{ width: '100%', background: '#ef4444' }} onClick={onLogout}>Logout</button>
+          </div>
+        ) : (
+          <button className="send-btn" style={{ width: '100%' }} onClick={onLoginClick}>Sign In to Save Progress</button>
+        )}
+      </div>
+    </aside>
+  );
+};
