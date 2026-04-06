@@ -10,6 +10,7 @@ function App() {
   const [isLightMode, setIsLightMode] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [progress, setProgress] = useState<Record<string, boolean>>({});
+  const [isSearching, setIsSearching] = useState(false);
 
   const { token, username, logout } = useAuth();
 
@@ -60,6 +61,29 @@ function App() {
     }
   };
 
+  const handleSearchCustom = async (query: string) => {
+    if (!query.trim()) return;
+    setIsSearching(true);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/custom-algorithm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query.trim() })
+      });
+      if (!response.ok) throw new Error('API Error');
+      const customData = await response.json();
+      
+      const formattedTitle = query.trim();
+      setAlgorithmsData(prev => ({ ...prev, [formattedTitle]: customData }));
+      setActiveAlgo(formattedTitle);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to fetch algorithm breakdown via Gemini.");
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
   const algorithms = Object.keys(algorithmsData);
   const baseExplanation = activeAlgo ? algorithmsData[activeAlgo] : null;
 
@@ -77,6 +101,8 @@ function App() {
         username={username}
         onLoginClick={() => setShowAuthModal(true)}
         onLogout={logout}
+        onSearchCustom={handleSearchCustom}
+        isSearching={isSearching}
       />
       <MainPanel 
         algorithm={activeAlgo} 

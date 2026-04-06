@@ -73,6 +73,9 @@ class QuizRequest(BaseModel):
     algorithm: str
     difficulty: str
 
+class CustomAlgorithmRequest(BaseModel):
+    query: str
+
 class UserCreate(BaseModel):
     username: str
     password: str
@@ -138,6 +141,41 @@ def update_progress(prog: ProgressUpdate, current_user: models.User = Depends(au
 @app.get("/algorithms")
 def get_algorithms():
     return ALGORITHMS_DATA
+
+@app.post("/custom-algorithm")
+async def generate_custom_algorithm(req: CustomAlgorithmRequest):
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="Gemini API key not configured on backend.")
+        
+    system_prompt = f"""You are an expert machine learning teacher.
+The user wants an explanation for the machine learning algorithm or concept: '{req.query}'.
+
+You MUST strictly format your response as a JSON object with EXACTLY the following four string keys:
+- "simple_explanation": A concise, simple beginner-friendly definition mapping to the core concept.
+- "step_by_step": A clear step-by-step numbered breakdown of how it works under the hood.
+- "real_world_example": A clear real-world analogy or example usage.
+- "pros_and_cons": The advantages and disadvantages.
+
+Respond ONLY with valid JSON containing those exact 4 keys.
+"""
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key)
+        
+        response = await client.aio.models.generate_content(
+            model='gemini-2.5-flash',
+            contents="Generate algorithm breakdown.",
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                response_mime_type="application/json"
+            )
+        )
+        import json
+        return json.loads(response.text)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/explain")
 async def ask_question(req: QuestionRequest):

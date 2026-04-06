@@ -143,10 +143,11 @@ body {
 /* Main Panel */
 .main-panel {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 32px;
-  overflow: hidden;
+  overflow-y: auto;
   transition: all 0.3s ease;
 }
 
@@ -169,6 +170,7 @@ body {
 
 .chat-container {
   flex: 1;
+  min-height: 400px;
   display: flex;
   flex-direction: column;
   background: rgba(128, 128, 128, 0.05);
