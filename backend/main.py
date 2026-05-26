@@ -143,7 +143,7 @@ def get_algorithms():
     return ALGORITHMS_DATA
 
 @app.post("/custom-algorithm")
-async def generate_custom_algorithm(req: CustomAlgorithmRequest):
+def generate_custom_algorithm(req: CustomAlgorithmRequest):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="Gemini API key not configured on backend.")
@@ -164,7 +164,7 @@ Respond ONLY with valid JSON containing those exact 4 keys.
         from google.genai import types
         client = genai.Client(api_key=api_key)
         
-        response = await client.aio.models.generate_content(
+        response = client.models.generate_content(
             model='gemini-2.5-flash',
             contents="Generate algorithm breakdown.",
             config=types.GenerateContentConfig(
@@ -178,12 +178,12 @@ Respond ONLY with valid JSON containing those exact 4 keys.
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/explain")
-async def ask_question(req: QuestionRequest):
+def ask_question(req: QuestionRequest):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="Gemini API key not configured on backend.")
-    if req.algorithm not in ALGORITHMS_DATA:
-        raise HTTPException(status_code=400, detail="Algorithm not supported.")
+    if not req.algorithm.strip():
+        raise HTTPException(status_code=400, detail="Algorithm name cannot be empty.")
         
     system_prompt = f"""You are an expert machine learning teacher.
 
@@ -204,7 +204,7 @@ Algorithm: {req.algorithm}
         from google.genai import types
         client = genai.Client(api_key=api_key)
         
-        response = await client.aio.models.generate_content(
+        response = client.models.generate_content(
             model='gemini-2.5-flash',
             contents=req.question,
             config=types.GenerateContentConfig(
@@ -216,12 +216,12 @@ Algorithm: {req.algorithm}
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/quiz")
-async def generate_quiz(req: QuizRequest):
+def generate_quiz(req: QuizRequest):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="Gemini API key not configured on backend.")
-    if req.algorithm not in ALGORITHMS_DATA:
-        raise HTTPException(status_code=400, detail="Algorithm not supported.")
+    if not req.algorithm.strip():
+        raise HTTPException(status_code=400, detail="Algorithm name cannot be empty.")
         
     system_prompt = f"""You are an expert machine learning examining teacher.
 Generate exactly 5 multiple choice questions about {req.algorithm}.
@@ -240,7 +240,7 @@ Respond ONLY with valid JSON.
         from google.genai import types
         client = genai.Client(api_key=api_key)
         
-        response = await client.aio.models.generate_content(
+        response = client.models.generate_content(
             model='gemini-2.5-flash',
             contents="Generate the quiz now.",
             config=types.GenerateContentConfig(

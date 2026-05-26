@@ -44,7 +44,7 @@ export const QuizPanel: React.FC<QuizPanelProps> = ({ algorithm, markCompleted }
       setSelectedOption(null);
     } catch (err) {
       console.error(err);
-      alert('Error fetching quiz. Make sure OpenAI API key is configured!');
+      alert('Error fetching quiz. Make sure Gemini API key is configured!');
     } finally {
       setIsLoading(false);
     }
