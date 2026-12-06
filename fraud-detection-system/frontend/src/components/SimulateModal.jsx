@@ -29,12 +29,13 @@ export function SimulateModal({ open, accounts, onClose, onIngested }) {
     setSubmitting(true)
     try {
       const geo = CITY_PRESETS[cityKey]
-      const res = await api.ingestTransaction({
+      const res = await api.evaluateTransaction({
         account_id: Number(accountId),
         merchant_name: merchantName,
         merchant_category: merchantCategory,
         channel,
         amount: Number(amount),
+        location: geo.city,
         location_city: geo.city,
         location_country: geo.country,
         location_lat: geo.lat,

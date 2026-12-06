@@ -104,3 +104,34 @@ def test_trends_and_user_profile(client):
     p = profile.get_json()
     assert p["user"]["full_name"] == "Elena Vance"
     assert "avg_amount_30d" in p["behavioral_summary"]
+
+
+def test_evaluate_transaction_simple_payload(client):
+    # Safe local transaction for Account 105 (home: Singapore)
+    safe_res = client.post(
+        "/api/evaluate-transaction",
+        json={"account_id": 105, "amount": 85.00, "location": "Singapore"},
+    )
+    assert safe_res.status_code == 201
+    safe_body = safe_res.get_json()
+    assert safe_body["prediction"] == 0
+    assert safe_body["verdict"] == "SAFE"
+    assert safe_body["is_fraud"] is False
+    assert safe_body["transaction"]["is_fraud"] is False
+    assert len(safe_body["feature_vector"]) == 16
+    assert "avg_amount_30d" in safe_body["user_history_snapshot"]
+    assert "last_tx_location" in safe_body["user_history_snapshot"]
+
+    # High-risk cross-border transaction for Account 105 in New York ($35,000 wire)
+    fraud_res = client.post(
+        "/api/evaluate-transaction",
+        json={"account_id": 105, "amount": 35000, "location": "New York", "channel": "WIRE"},
+    )
+    assert fraud_res.status_code == 201
+    fraud_body = fraud_res.get_json()
+    assert fraud_body["prediction"] == 1
+    assert fraud_body["verdict"] == "FRAUD"
+    assert fraud_body["is_fraud"] is True
+    assert fraud_body["transaction"]["is_fraud"] is True
+    assert fraud_body["transaction"]["location_city"] == "New York"
+

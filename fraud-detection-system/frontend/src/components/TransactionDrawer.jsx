@@ -131,6 +131,12 @@ export function TransactionDrawer({ transaction, onClose, onFlagUpdated }) {
                 {beh ? beh.prior_flags_30d : '—'}
               </div>
             </div>
+            <div className="mini-box" style={{ gridColumn: '1 / -1' }}>
+              <div className="mini-box-label">Last Recorded Transaction Location</div>
+              <div className="mini-box-val" style={{ fontSize: '0.84rem' }}>
+                {beh?.last_tx_location || `${transaction.home_city}, ${transaction.home_country}`}
+              </div>
+            </div>
           </div>
         </div>
 

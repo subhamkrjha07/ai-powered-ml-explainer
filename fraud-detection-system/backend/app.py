@@ -18,6 +18,9 @@ SIMULATION_CITIES = [
     ("New York", "US", 40.7128, -74.0060),
     ("San Francisco", "US", 37.7749, -122.4194),
     ("Chicago", "US", 41.8781, -87.6298),
+    ("Austin", "US", 30.2672, -97.7431),
+    ("Miami", "US", 25.7617, -80.1918),
+    ("Berlin", "DE", 52.5200, 13.4050),
     ("London", "GB", 51.5074, -0.1278),
     ("Singapore", "SG", 1.3521, 103.8198),
     ("Lagos", "NG", 6.5244, 3.3792),
@@ -26,6 +29,8 @@ SIMULATION_CITIES = [
     ("Tokyo", "JP", 35.6762, 139.6503),
     ("Sao Paulo", "BR", -23.5505, -46.6333),
 ]
+
+CITY_GEO_MAP = {city.lower(): (city, country, lat, lon) for city, country, lat, lon in SIMULATION_CITIES}
 
 NORMAL_MERCHANTS = [
     ("Whole Foods Market", "GROCERIES", "CARD_PRESENT"),
@@ -105,10 +110,20 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             }
         )
 
-    @app.post("/api/transactions/ingest")
-    def ingest_transaction() -> Any:
-        payload = request.get_json(silent=True) or {}
-        required = ("account_id", "amount", "merchant_name")
+    def _resolve_geo(payload: dict[str, Any], user_history: dict[str, Any]) -> tuple[str, str, float, float]:
+        raw_loc = str(payload.get("location") or payload.get("location_city") or "").strip()
+        if raw_loc:
+            city_part = raw_loc.split(",")[0].strip().lower()
+            if city_part in CITY_GEO_MAP and "location_lat" not in payload:
+                return CITY_GEO_MAP[city_part]
+        city = str(payload.get("location_city") or raw_loc or user_history["home_city"])
+        country = str(payload.get("location_country") or user_history["home_country"]).upper()
+        lat = float(payload.get("location_lat", user_history["home_lat"]))
+        lon = float(payload.get("location_lon", user_history["home_lon"]))
+        return city, country, lat, lon
+
+    def _evaluate_and_persist(payload: dict[str, Any], require_merchant: bool) -> tuple[Any, int]:
+        required = ("account_id", "amount", "merchant_name") if require_merchant else ("account_id", "amount")
         missing = [k for k in required if k not in payload or payload[k] in (None, "")]
         if missing:
             return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
@@ -122,32 +137,25 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if amount <= 0:
             return jsonify({"error": "amount must be greater than 0"}), 400
 
-        # Step 1: Query MySQL/relational DB via multi-table JOIN to aggregate user history
+        # Step 1: Query MySQL/relational DB via multi-table JOIN for avg amount & last location
         user_history = db.get_user_activity_features(account_id)
         if not user_history:
             return jsonify({"error": f"Account {account_id} not found"}), 404
 
+        loc_city, loc_country, loc_lat, loc_lon = _resolve_geo(payload, user_history)
         tx_data = {
             "transaction_ref": payload.get("transaction_ref")
             or f"TXN-{uuid.uuid4().hex[:10].upper()}",
             "account_id": account_id,
-            "merchant_name": str(payload["merchant_name"])[:140],
-            "merchant_category": str(payload.get("merchant_category") or "RETAIL").upper(),
+            "merchant_name": str(payload.get("merchant_name") or "Direct Transfer")[:140],
+            "merchant_category": str(payload.get("merchant_category") or "WIRE_TRANSFER").upper(),
             "amount": amount,
             "currency": str(payload.get("currency") or "USD").upper(),
             "channel": str(payload.get("channel") or "ONLINE").upper(),
-            "location_city": str(
-                payload.get("location_city") or user_history["home_city"]
-            ),
-            "location_country": str(
-                payload.get("location_country") or user_history["home_country"]
-            ).upper(),
-            "location_lat": float(
-                payload.get("location_lat", user_history["home_lat"])
-            ),
-            "location_lon": float(
-                payload.get("location_lon", user_history["home_lon"])
-            ),
+            "location_city": loc_city,
+            "location_country": loc_country,
+            "location_lat": loc_lat,
+            "location_lon": loc_lon,
             "device_fingerprint": str(
                 payload.get("device_fingerprint") or f"dev-{user_history['user_id']}-primary"
             ),
@@ -155,10 +163,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "hour_of_day": payload.get("hour_of_day"),
         }
 
-        # Step 2: Score with in-memory XGBoost / Random Forest model in milliseconds
+        # Step 2: Combine React input + MySQL history into feature array and score with loaded XGBoost model
         evaluation = ml.score_transaction(tx_data, user_history)
 
-        # Step 3: Persist Transaction and (if flagged/blocked) Fraud_Flags row
+        # Step 3: Insert into Transactions (marking is_fraud) and Fraud_Flags if flagged/blocked
         saved = db.record_evaluated_transaction(
             tx_data, int(user_history["user_id"]), evaluation
         )
@@ -166,11 +174,21 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         return (
             jsonify(
                 {
+                    "prediction": evaluation["prediction"],
+                    "verdict": evaluation["verdict"],
+                    "is_fraud": evaluation["is_fraud"],
+                    "fraud_probability": evaluation["fraud_probability"],
+                    "status": evaluation["status"],
+                    "inference_ms": evaluation["inference_ms"],
+                    "trigger_reasons": evaluation["trigger_reasons"],
+                    "feature_vector": evaluation["feature_vector"],
                     "transaction": saved,
                     "evaluation": evaluation,
                     "user_history_snapshot": {
                         "total_tx_30d": user_history["total_tx_30d"],
                         "avg_amount_30d": user_history["avg_amount_30d"],
+                        "last_tx_location": user_history["last_tx_location"],
+                        "last_tx_at": user_history["last_tx_at"],
                         "tx_count_1h": user_history["tx_count_1h"],
                         "tx_spend_24h": user_history["tx_spend_24h"],
                         "prior_flags_30d": user_history["prior_flags_30d"],
@@ -179,6 +197,16 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             ),
             201,
         )
+
+    @app.post("/api/evaluate-transaction")
+    def evaluate_transaction() -> Any:
+        payload = request.get_json(silent=True) or {}
+        return _evaluate_and_persist(payload, require_merchant=False)
+
+    @app.post("/api/transactions/ingest")
+    def ingest_transaction() -> Any:
+        payload = request.get_json(silent=True) or {}
+        return _evaluate_and_persist(payload, require_merchant=True)
 
     @app.post("/api/transactions/simulate")
     def simulate_transaction() -> Any:

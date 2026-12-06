@@ -27,6 +27,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ scenario, account_id: accountId }),
     }),
+  evaluateTransaction: (payload) =>
+    request('/api/evaluate-transaction', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   ingestTransaction: (payload) =>
     request('/api/transactions/ingest', {
       method: 'POST',

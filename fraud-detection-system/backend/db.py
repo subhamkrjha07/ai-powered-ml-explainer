@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS Transactions (
     device_fingerprint TEXT NOT NULL,
     ip_address TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'APPROVED',
+    is_fraud INTEGER NOT NULL DEFAULT 0,
     fraud_probability REAL NOT NULL DEFAULT 0.0,
     inference_ms REAL NOT NULL DEFAULT 0.0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -204,6 +205,10 @@ class FraudDatabase:
         if self.engine == "sqlite":
             with self.connection() as conn:
                 conn.executescript(SQLITE_SCHEMA_SQL)
+                cols = {r["name"] for r in self._fetchall(conn, "PRAGMA table_info(Transactions)")}
+                if "is_fraud" not in cols:
+                    conn.execute("ALTER TABLE Transactions ADD COLUMN is_fraud INTEGER NOT NULL DEFAULT 0;")
+                    conn.execute("UPDATE Transactions SET is_fraud = CASE WHEN status IN ('FLAGGED','BLOCKED') THEN 1 ELSE 0 END;")
         else:
             schema_file = Path(__file__).resolve().parent.parent / "database" / "schema.sql"
             if schema_file.exists():
@@ -351,8 +356,8 @@ class FraudDatabase:
         tx_insert_sql = (
             f"INSERT INTO Transactions (transaction_ref, account_id, merchant_name, merchant_category, "
             f"amount, currency, channel, location_city, location_country, location_lat, location_lon, "
-            f"device_fingerprint, ip_address, status, fraud_probability, inference_ms, created_at) "
-            f"VALUES ({','.join([p]*17)})"
+            f"device_fingerprint, ip_address, status, is_fraud, fraud_probability, inference_ms, created_at) "
+            f"VALUES ({','.join([p]*18)})"
         )
         flag_insert_sql = (
             f"INSERT INTO Fraud_Flags (transaction_id, user_id, risk_score, decision, trigger_reasons, "
@@ -385,6 +390,7 @@ class FraudDatabase:
                 f"dev-{user_id}-primary",
                 f"198.51.100.{10 + user_id}",
                 "APPROVED",
+                0,
                 prob,
                 inf_ms,
                 _utc_str(created_dt),
@@ -414,6 +420,7 @@ class FraudDatabase:
                     f"dev-unknown-{idx+90}",
                     f"185.220.101.{20 + idx}",
                     status,
+                    1 if status in ("FLAGGED", "BLOCKED") else 0,
                     prob,
                     inf_ms,
                     _utc_str(created_dt),
@@ -508,8 +515,16 @@ class FraudDatabase:
             cutoff_30d,
             account_id,
         )
+        last_tx_sql = f"""
+        SELECT location_city, location_country, location_lat, location_lon, created_at
+        FROM Transactions
+        WHERE account_id = {p}
+        ORDER BY created_at DESC, transaction_id DESC
+        LIMIT 1
+        """
         with self.connection() as conn:
             row = self._fetchone(conn, sql, params)
+            last_tx = self._fetchone(conn, last_tx_sql, (account_id,))
 
         if not row:
             return None
@@ -524,6 +539,18 @@ class FraudDatabase:
         row["tx_spend_24h"] = round(float(row.get("tx_spend_24h") or 0.0), 2)
         row["balance"] = round(float(row.get("balance") or 0.0), 2)
         row["daily_limit"] = round(float(row.get("daily_limit") or 0.0), 2)
+        if last_tx:
+            row["last_tx_city"] = last_tx["location_city"]
+            row["last_tx_country"] = last_tx["location_country"]
+            row["last_tx_lat"] = float(last_tx["location_lat"])
+            row["last_tx_lon"] = float(last_tx["location_lon"])
+            row["last_tx_location"] = f"{last_tx['location_city']}, {last_tx['location_country']}"
+        else:
+            row["last_tx_city"] = row["home_city"]
+            row["last_tx_country"] = row["home_country"]
+            row["last_tx_lat"] = float(row["home_lat"])
+            row["last_tx_lon"] = float(row["home_lon"])
+            row["last_tx_location"] = f"{row['home_city']}, {row['home_country']}"
         return row
 
     def record_evaluated_transaction(
@@ -537,6 +564,7 @@ class FraudDatabase:
         created_at = _utc_str(datetime.now(timezone.utc))
         tx_ref = tx_payload.get("transaction_ref") or f"TXN-{uuid.uuid4().hex[:10].upper()}"
         status = evaluation["status"]
+        is_fraud = int(evaluation.get("prediction", 1 if status in ("FLAGGED", "BLOCKED") else 0))
         prob = float(evaluation["fraud_probability"])
         inf_ms = float(evaluation["inference_ms"])
         amount = float(tx_payload["amount"])
@@ -544,8 +572,8 @@ class FraudDatabase:
         tx_sql = (
             f"INSERT INTO Transactions (transaction_ref, account_id, merchant_name, merchant_category, "
             f"amount, currency, channel, location_city, location_country, location_lat, location_lon, "
-            f"device_fingerprint, ip_address, status, fraud_probability, inference_ms, created_at) "
-            f"VALUES ({','.join([p]*17)})"
+            f"device_fingerprint, ip_address, status, is_fraud, fraud_probability, inference_ms, created_at) "
+            f"VALUES ({','.join([p]*18)})"
         )
         tx_params = (
             tx_ref,
@@ -562,6 +590,7 @@ class FraudDatabase:
             tx_payload.get("device_fingerprint", "dev-web-sim"),
             tx_payload.get("ip_address", "192.0.2.44"),
             status,
+            is_fraud,
             prob,
             inf_ms,
             created_at,
@@ -612,7 +641,7 @@ class FraudDatabase:
             t.transaction_id, t.transaction_ref, t.amount, t.currency,
             t.merchant_name, t.merchant_category, t.channel,
             t.location_city, t.location_country, t.location_lat, t.location_lon,
-            t.device_fingerprint, t.ip_address, t.status, t.fraud_probability,
+            t.device_fingerprint, t.ip_address, t.status, t.is_fraud, t.fraud_probability,
             t.inference_ms, t.created_at,
             a.account_id, a.account_number, a.account_type, a.balance,
             u.user_id, u.full_name, u.home_city, u.home_country, u.risk_segment,
@@ -637,6 +666,8 @@ class FraudDatabase:
         elif reasons_raw is None:
             row["trigger_reasons"] = []
 
+        if row.get("is_fraud") is not None:
+            row["is_fraud"] = bool(int(row["is_fraud"]))
         for key in ("amount", "fraud_probability", "inference_ms", "balance"):
             if row.get(key) is not None:
                 row[key] = float(row[key])
@@ -669,7 +700,7 @@ class FraudDatabase:
             t.transaction_id, t.transaction_ref, t.amount, t.currency,
             t.merchant_name, t.merchant_category, t.channel,
             t.location_city, t.location_country, t.location_lat, t.location_lon,
-            t.device_fingerprint, t.ip_address, t.status, t.fraud_probability,
+            t.device_fingerprint, t.ip_address, t.status, t.is_fraud, t.fraud_probability,
             t.inference_ms, t.created_at,
             a.account_id, a.account_number, a.account_type,
             u.user_id, u.full_name, u.home_city, u.home_country, u.risk_segment,
@@ -688,13 +719,17 @@ class FraudDatabase:
         return [self._normalize_tx_row(r) for r in rows]
 
     def get_dashboard_summary(self) -> dict[str, Any]:
-        sql = """
+        p = self.ph
+        today_cutoff = datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00")
+        sql = f"""
         SELECT
             COUNT(*) AS total_transactions,
+            COALESCE(SUM(CASE WHEN t.created_at >= {p} THEN 1 ELSE 0 END), 0) AS transactions_today,
             COALESCE(SUM(t.amount), 0) AS total_volume,
             COALESCE(SUM(CASE WHEN t.status = 'APPROVED' THEN 1 ELSE 0 END), 0) AS approved_count,
             COALESCE(SUM(CASE WHEN t.status = 'FLAGGED' THEN 1 ELSE 0 END), 0) AS flagged_count,
             COALESCE(SUM(CASE WHEN t.status = 'BLOCKED' THEN 1 ELSE 0 END), 0) AS blocked_count,
+            COALESCE(SUM(CASE WHEN t.is_fraud = 1 THEN 1 ELSE 0 END), 0) AS fraud_attempts_blocked,
             COALESCE(SUM(CASE WHEN t.status IN ('FLAGGED', 'BLOCKED') THEN t.amount ELSE 0 END), 0) AS prevented_exposure,
             COALESCE(AVG(t.fraud_probability), 0) AS avg_fraud_probability,
             COALESCE(AVG(t.inference_ms), 0) AS avg_inference_ms
@@ -708,7 +743,7 @@ class FraudDatabase:
         FROM Fraud_Flags
         """
         with self.connection() as conn:
-            tx_stats = self._fetchone(conn, sql) or {}
+            tx_stats = self._fetchone(conn, sql, (today_cutoff,)) or {}
             flag_stats = self._fetchone(conn, open_flags_sql) or {}
 
         total = int(tx_stats.get("total_transactions") or 0)
@@ -718,10 +753,12 @@ class FraudDatabase:
 
         return {
             "total_transactions": total,
+            "transactions_today": int(tx_stats.get("transactions_today") or 0),
             "total_volume": round(float(tx_stats.get("total_volume") or 0.0), 2),
             "approved_count": int(tx_stats.get("approved_count") or 0),
             "flagged_count": flagged,
             "blocked_count": blocked,
+            "fraud_attempts_blocked": int(tx_stats.get("fraud_attempts_blocked") or 0),
             "alert_rate_pct": alert_rate,
             "prevented_exposure": round(float(tx_stats.get("prevented_exposure") or 0.0), 2),
             "avg_fraud_probability": round(float(tx_stats.get("avg_fraud_probability") or 0.0), 4),

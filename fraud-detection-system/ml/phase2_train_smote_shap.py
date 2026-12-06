@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import time
+import urllib.request
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -53,15 +54,28 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
+PUBLIC_CSV_URL = "https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv"
+
+
 def load_public_fraud_dataset() -> pd.DataFrame:
-    """Load local creditcard.csv if cached, otherwise download ULB/Kaggle creditcard dataset via OpenML."""
+    """Load local creditcard.csv if cached, otherwise download the public Kaggle/ULB creditcard dataset."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if CSV_PATH.exists():
         print(f"[Data] Loading cached dataset from {CSV_PATH}")
         df = pd.read_csv(CSV_PATH)
         return df
 
-    print("[Data] Downloading public Credit Card Fraud dataset (OpenML id=1597 / ULB Kaggle)...")
+    print(f"[Data] Downloading public Credit Card Fraud dataset from {PUBLIC_CSV_URL}...")
+    try:
+        tmp_csv = DATA_DIR / "creditcard.csv.part"
+        urllib.request.urlretrieve(PUBLIC_CSV_URL, tmp_csv)
+        tmp_csv.replace(CSV_PATH)
+        df = pd.read_csv(CSV_PATH)
+        print(f"[Data] Cached {len(df):,} rows to {CSV_PATH}")
+        return df
+    except Exception as exc:
+        print(f"[Data] Direct CSV download failed ({exc}); falling back to OpenML id=1597...")
+
     cache_dir = DATA_DIR / "openml_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     dataset = fetch_openml(data_id=1597, as_frame=True, parser="auto", data_home=str(cache_dir))
@@ -83,15 +97,18 @@ def load_public_fraud_dataset() -> pd.DataFrame:
     return df
 
 
-def evaluate_model(name: str, model, X_test: np.ndarray, y_test: np.ndarray) -> dict:
+def evaluate_model(
+    name: str, model, X_test: np.ndarray, y_test: np.ndarray, threshold: float = 0.5
+) -> dict:
     t0 = time.perf_counter()
     y_prob = model.predict_proba(X_test)[:, 1]
     batch_ms = (time.perf_counter() - t0) * 1000.0
-    y_pred = (y_prob >= 0.5).astype(int)
+    y_pred = (y_prob >= threshold).astype(int)
 
     cm = confusion_matrix(y_test, y_pred)
     metrics = {
         "model": name,
+        "threshold": round(float(threshold), 4),
         "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
         "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
         "f1_score": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
@@ -100,10 +117,23 @@ def evaluate_model(name: str, model, X_test: np.ndarray, y_test: np.ndarray) -> 
         "confusion_matrix": cm.tolist(),
         "test_batch_ms": round(batch_ms, 2),
     }
-    print(f"\n=== {name} Evaluation on Held-Out Imbalanced Test Set ===")
+    print(f"\n=== {name} (threshold={threshold:.3f}) on Held-Out Imbalanced Test Set ===")
     print(classification_report(y_test, y_pred, target_names=["Legitimate (0)", "Fraud (1)"], digits=4))
     print(f"ROC-AUC: {metrics['roc_auc']} | PR-AUC: {metrics['pr_auc']} | Confusion Matrix: {metrics['confusion_matrix']}")
     return metrics
+
+
+def find_optimal_f1_threshold(model, X_val: np.ndarray, y_val: np.ndarray) -> float:
+    """Select the probability threshold that maximizes F1 on an imbalanced validation split."""
+    val_probs = model.predict_proba(X_val)[:, 1]
+    best_thresh, best_f1 = 0.5, -1.0
+    for thresh in np.linspace(0.20, 0.96, 77):
+        preds = (val_probs >= thresh).astype(int)
+        score = f1_score(y_val, preds, zero_division=0)
+        if score > best_f1:
+            best_f1 = score
+            best_thresh = float(thresh)
+    return best_thresh
 
 
 def generate_shap_explanations(
@@ -224,8 +254,11 @@ def run_phase2_pipeline() -> dict:
     X = df[feature_names].copy()
     y = df["Class"].to_numpy(dtype=np.int32)
 
-    X_train, X_test, y_train, y_test = train_test_split(
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
         X, y, test_size=0.2, stratify=y, random_state=42
+    )
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_train_full, y_train_full, test_size=0.15, stratify=y_train_full, random_state=42
     )
 
     # Scale Amount (and Time if present) using RobustScaler fitted ONLY on X_train
@@ -233,14 +266,16 @@ def run_phase2_pipeline() -> dict:
     scaler = RobustScaler()
     if scale_cols:
         X_train = X_train.copy()
+        X_val = X_val.copy()
         X_test = X_test.copy()
         X_train[scale_cols] = scaler.fit_transform(X_train[scale_cols])
+        X_val[scale_cols] = scaler.transform(X_val[scale_cols])
         X_test[scale_cols] = scaler.transform(X_test[scale_cols])
 
     print(
         f"\n[SMOTE] Before balancing (train): Legitimate={(y_train == 0).sum():,}, Fraud={(y_train == 1).sum():,}"
     )
-    smote = SMOTE(sampling_strategy=1.0, random_state=42)
+    smote = SMOTE(sampling_strategy=0.25, random_state=42)
     X_train_bal, y_train_bal = smote.fit_resample(X_train.to_numpy(dtype=np.float32), y_train)
     print(
         f"[SMOTE] After balancing (train):  Legitimate={(y_train_bal == 0).sum():,}, Fraud={(y_train_bal == 1).sum():,}"
@@ -248,9 +283,9 @@ def run_phase2_pipeline() -> dict:
 
     # Train XGBoost on SMOTE-balanced training set
     xgb_model = XGBClassifier(
-        n_estimators=180,
+        n_estimators=220,
         max_depth=6,
-        learning_rate=0.08,
+        learning_rate=0.07,
         subsample=0.85,
         colsample_bytree=0.85,
         tree_method="hist",
@@ -259,18 +294,24 @@ def run_phase2_pipeline() -> dict:
         random_state=42,
     )
     xgb_model.fit(X_train_bal, y_train_bal)
-    xgb_metrics = evaluate_model("XGBoost (SMOTE)", xgb_model, X_test.to_numpy(dtype=np.float32), y_test)
+    xgb_thresh = find_optimal_f1_threshold(xgb_model, X_val.to_numpy(dtype=np.float32), y_val)
+    xgb_metrics = evaluate_model(
+        "XGBoost (SMOTE)", xgb_model, X_test.to_numpy(dtype=np.float32), y_test, threshold=xgb_thresh
+    )
 
     # Train Random Forest on SMOTE-balanced training set for comparison
     rf_model = RandomForestClassifier(
-        n_estimators=100,
-        max_depth=14,
+        n_estimators=120,
+        max_depth=16,
         min_samples_leaf=2,
         n_jobs=-1,
         random_state=42,
     )
     rf_model.fit(X_train_bal, y_train_bal)
-    rf_metrics = evaluate_model("Random Forest (SMOTE)", rf_model, X_test.to_numpy(dtype=np.float32), y_test)
+    rf_thresh = find_optimal_f1_threshold(rf_model, X_val.to_numpy(dtype=np.float32), y_val)
+    rf_metrics = evaluate_model(
+        "Random Forest (SMOTE)", rf_model, X_test.to_numpy(dtype=np.float32), y_test, threshold=rf_thresh
+    )
 
     # Select winning model by F1 score (balancing Precision & Recall on imbalanced test set)
     if xgb_metrics["f1_score"] >= rf_metrics["f1_score"]:
@@ -306,6 +347,7 @@ def run_phase2_pipeline() -> dict:
             "scale_cols": scale_cols,
             "feature_names": feature_names,
             "model_name": best_metrics["model"],
+            "threshold": best_metrics["threshold"],
         },
         bundle_path,
     )

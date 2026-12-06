@@ -29,7 +29,14 @@ SELECT
     COALESCE(COUNT(DISTINCT CASE WHEN t.created_at >= NOW() - INTERVAL 7 DAY THEN t.device_fingerprint END), 0) AS distinct_devices_7d,
     COALESCE(COUNT(ff.flag_id), 0) AS prior_flags_30d,
     COALESCE(SUM(CASE WHEN ff.review_status = 'CONFIRMED_FRAUD' THEN 1 ELSE 0 END), 0) AS confirmed_fraud_count,
-    MAX(t.created_at) AS last_tx_at
+    MAX(t.created_at) AS last_tx_at,
+    (
+        SELECT CONCAT(lt.location_city, ', ', lt.location_country)
+        FROM Transactions lt
+        WHERE lt.account_id = a.account_id
+        ORDER BY lt.created_at DESC, lt.transaction_id DESC
+        LIMIT 1
+    ) AS last_tx_location
 FROM Accounts a
 INNER JOIN Users u
     ON u.user_id = a.user_id

@@ -197,15 +197,21 @@ class FraudModelService:
         else:
             status = "APPROVED"
 
+        prediction = 1 if status in ("FLAGGED", "BLOCKED") else 0
+        verdict = "FRAUD" if prediction == 1 else "SAFE"
         reasons = self._explain_risk(tx, user_history, features, fraud_prob)
 
         return {
+            "prediction": prediction,
+            "verdict": verdict,
+            "is_fraud": bool(prediction == 1),
             "fraud_probability": round(fraud_prob, 4),
             "status": status,
             "inference_ms": inference_ms,
             "model_version": self.meta.get("model_version", "xgb-fraud-v1.0"),
             "trigger_reasons": reasons,
             "features": features,
+            "feature_vector": [round(float(v), 4) for v in vector[0].tolist()],
         }
 
     @staticmethod

@@ -339,32 +339,58 @@ body {
   vertical-align: middle;
 }
 
+/* Workspace Split: Central Live Feed + Side Simulator */
+.workspace-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .workspace-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.simulate-sidebar {
+  position: sticky;
+  top: 18px;
+}
+
+.sim-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+/* Conditional row highlights based on is_fraud */
 .tx-row {
   cursor: pointer;
   transition: background 0.14s ease;
 }
 
-.tx-row:hover {
-  background: rgba(148, 163, 184, 0.06);
+.tx-row.row-safe {
+  background: rgba(16, 185, 129, 0.055);
+  box-shadow: inset 3px 0 0 rgba(16, 185, 129, 0.55);
 }
 
-/* Highlight flagged and blocked transfers prominently in red */
-.tx-row.status-BLOCKED {
-  background: var(--red-row-bg);
-  box-shadow: inset 3px 0 0 var(--accent-red);
+.tx-row.row-safe:hover {
+  background: rgba(16, 185, 129, 0.105);
 }
 
-.tx-row.status-BLOCKED:hover {
-  background: var(--red-row-hover);
+.tx-row.row-fraud {
+  background: rgba(239, 68, 68, 0.17);
+  box-shadow: inset 4px 0 0 #ef4444;
+  font-weight: 600;
 }
 
-.tx-row.status-FLAGGED {
-  background: var(--amber-row-bg);
-  box-shadow: inset 3px 0 0 #f87171;
+.tx-row.row-fraud td {
+  color: #fee2e2;
 }
 
-.tx-row.status-FLAGGED:hover {
-  background: var(--amber-row-hover);
+.tx-row.row-fraud:hover {
+  background: rgba(239, 68, 68, 0.24);
 }
 
 .badge {
