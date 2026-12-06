@@ -1,0 +1,135 @@
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Persistent Relational Storage (PostgreSQL)
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: df_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-forensics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forensics_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-deepfake_engine}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forensics} -d ${POSTGRES_DB:-deepfake_engine}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - engine_net
+
+  # ---------------------------------------------------------------------------
+  # 2. Message Broker & Real-Time Pub/Sub (Redis)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7.4-alpine
+    container_name: df_redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - engine_net
+
+  # ---------------------------------------------------------------------------
+  # 3. Core API Gateway (FastAPI + Async SQLAlchemy)
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: df_api
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-forensics}:${POSTGRES_PASSWORD:-forensics_secret}@db:5432/${POSTGRES_DB:-deepfake_engine}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_MB: 250
+      CORS_ORIGINS: http://localhost:3000
+    volumes:
+      - media_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - engine_net
+
+  # ---------------------------------------------------------------------------
+  # 4. AI/ML Worker Nodes (Celery + Sync SQLAlchemy Writeback)
+  # ---------------------------------------------------------------------------
+  ml-worker:
+    build:
+      context: ./ml-worker
+      dockerfile: Dockerfile
+    container_name: df_ml_worker
+    command: >
+      celery -A worker.celery_app worker
+      --loglevel=info
+      --concurrency=2
+      --queues=ml_inference
+    environment:
+      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-forensics}:${POSTGRES_PASSWORD:-forensics_secret}@db:5432/${POSTGRES_DB:-deepfake_engine}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      UPLOAD_DIR: /app/uploads
+      MODEL_WEIGHTS_DIR: /app/weights
+      DEVICE: cpu
+    volumes:
+      - media_uploads:/app/uploads
+      - ./ml-worker/weights:/app/weights:ro
+      - ./backend/app/models.py:/app/models.py:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - engine_net
+
+  # ---------------------------------------------------------------------------
+  # 5. Next.js Frontend Interface (JavaScript)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: df_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - engine_net
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_uploads:
+
+networks:
+  engine_net:
+    driver: bridge
