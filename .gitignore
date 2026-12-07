@@ -17,3 +17,6 @@ __pycache__/
 dist/
 build/
 backend/app.db
+
+# Separate standalone sub-project repo
+fraud-detection-system/
