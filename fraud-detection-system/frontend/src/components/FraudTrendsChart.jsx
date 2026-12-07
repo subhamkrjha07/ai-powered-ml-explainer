@@ -13,13 +13,21 @@ import {
 } from 'recharts'
 import { TrendingUp, Cpu } from 'lucide-react'
 
+const TOOLTIP_STYLE = {
+  backgroundColor: 'var(--tooltip-bg)',
+  border: '1px solid var(--tooltip-border)',
+  borderRadius: 8,
+  fontSize: 12,
+  color: 'var(--tooltip-text)',
+}
+
 export function FraudTrendsChart({ trends }) {
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2 className="panel-title">
-            <TrendingUp size={17} color="#ef4444" />
+            <TrendingUp size={17} color="var(--accent-red)" />
             Fraud &amp; Transaction Trends (24h Window)
           </h2>
           <div className="panel-sub">
@@ -33,30 +41,22 @@ export function FraudTrendsChart({ trends }) {
           <AreaChart data={trends} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
             <defs>
               <linearGradient id="gradApproved" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
                 <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="gradBlocked" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.55} />
+                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.45} />
                 <stop offset="95%" stopColor="#ef4444" stopOpacity={0.04} />
               </linearGradient>
               <linearGradient id="gradFlagged" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.45} />
+                <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.38} />
                 <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.12)" />
-            <XAxis dataKey="label" stroke="#64748b" fontSize={11} />
-            <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: '#0b1220',
-                border: '1px solid rgba(148,163,184,0.28)',
-                borderRadius: 8,
-                fontSize: 12,
-                color: '#f1f5f9',
-              }}
-            />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+            <XAxis dataKey="label" stroke="var(--chart-axis)" fontSize={11} />
+            <YAxis stroke="var(--chart-axis)" fontSize={11} allowDecimals={false} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Area
               type="monotone"
@@ -100,7 +100,7 @@ export function ModelSignalsPanel({ modelInfo }) {
       <div className="panel-head">
         <div>
           <h2 className="panel-title">
-            <Cpu size={17} color="#3b82f6" />
+            <Cpu size={17} color="var(--accent-blue)" />
             ML Model Telemetry &amp; Signal Weights
           </h2>
           <div className="panel-sub">
@@ -113,13 +113,13 @@ export function ModelSignalsPanel({ modelInfo }) {
       <div className="stat-pair-grid" style={{ marginBottom: 12 }}>
         <div className="mini-box">
           <div className="mini-box-label">ROC-AUC / F1 Score</div>
-          <div className="mini-box-val mono" style={{ color: '#6ee7b7' }}>
+          <div className="mini-box-val mono" style={{ color: 'var(--kpi-success-text)' }}>
             {modelInfo?.metrics?.roc_auc ?? '—'} / {modelInfo?.metrics?.f1_score ?? '—'}
           </div>
         </div>
         <div className="mini-box">
           <div className="mini-box-label">Single-Tx Inference (p95)</div>
-          <div className="mini-box-val mono" style={{ color: '#60a5fa' }}>
+          <div className="mini-box-val mono" style={{ color: 'var(--accent-blue)' }}>
             {modelInfo?.latency_benchmark_ms?.p95_ms ?? '—'} ms
           </div>
         </div>
@@ -132,24 +132,17 @@ export function ModelSignalsPanel({ modelInfo }) {
             layout="vertical"
             margin={{ top: 4, right: 16, left: 10, bottom: 0 }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
-            <XAxis type="number" stroke="#64748b" fontSize={11} unit="%" />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+            <XAxis type="number" stroke="var(--chart-axis)" fontSize={11} unit="%" />
             <YAxis
               type="category"
               dataKey="name"
               width={132}
-              stroke="#94a3b8"
+              stroke="var(--chart-axis)"
               fontSize={10.5}
             />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: '#0b1220',
-                border: '1px solid rgba(148,163,184,0.28)',
-                borderRadius: 8,
-                fontSize: 12,
-              }}
-            />
-            <Bar dataKey="importance" name="Feature Weight (%)" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Bar dataKey="importance" name="Feature Weight (%)" fill="var(--accent-blue)" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

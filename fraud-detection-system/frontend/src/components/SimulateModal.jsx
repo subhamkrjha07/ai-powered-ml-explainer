@@ -143,7 +143,7 @@ export function SimulateModal({ open, accounts, onClose, onIngested }) {
           </div>
 
           {error && (
-            <div style={{ color: '#fca5a5', fontSize: '0.82rem', marginTop: 10 }}>{error}</div>
+            <div style={{ color: 'var(--fraud-sub-text)', fontSize: '0.82rem', marginTop: 10 }}>{error}</div>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>

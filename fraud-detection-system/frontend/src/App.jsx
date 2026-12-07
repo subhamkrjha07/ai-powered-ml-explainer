@@ -5,11 +5,13 @@ import {
   Ban,
   CheckCircle2,
   Database,
+  Moon,
   Pause,
   Play,
   Plus,
   RefreshCw,
   ShieldAlert,
+  Sun,
   Zap,
 } from 'lucide-react'
 import { api } from './api'
@@ -29,6 +31,9 @@ function formatTime(isoOrSql) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('sentinelpay_theme') || 'light'
+  })
   const [summary, setSummary] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [trends, setTrends] = useState([])
@@ -42,6 +47,11 @@ export default function App() {
   const [lastBanner, setLastBanner] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    localStorage.setItem('sentinelpay_theme', theme)
+  }, [theme])
 
   const refreshAll = useCallback(async () => {
     try {
@@ -102,7 +112,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <div className="brand-icon">
-            <ShieldAlert size={22} />
+            <ShieldAlert size={20} />
           </div>
           <div>
             <h1>SentinelPay · Security Operations Dashboard</h1>
@@ -124,11 +134,11 @@ export default function App() {
             onClick={() => setAutoStream((v) => !v)}
           >
             {autoStream ? <Pause size={14} /> : <Play size={14} />}
-            {autoStream ? 'Pause Live Stream' : 'Start Live Stream'}
+            {autoStream ? 'Pause Stream' : 'Start Live Stream'}
           </button>
 
           <button className="btn" onClick={() => triggerSimulate('normal')}>
-            <CheckCircle2 size={14} color="#10b981" /> Sim Normal
+            <CheckCircle2 size={14} color="var(--accent-green)" /> Sim Normal
           </button>
 
           <button className="btn btn-danger" onClick={() => triggerSimulate('geo_anomaly')}>
@@ -137,6 +147,16 @@ export default function App() {
 
           <button className="btn btn-primary" onClick={() => setModalOpen(true)}>
             <Plus size={14} /> Advanced Tx
+          </button>
+
+          <button
+            className="btn"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            aria-label="Toggle day and dark mode"
+            title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Day Mode'}
+          >
+            {theme === 'light' ? <Moon size={14} /> : <Sun size={14} color="#f59e0b" />}
+            {theme === 'light' ? 'Dark Mode' : 'Day Mode'}
           </button>
 
           <button className="btn" onClick={refreshAll} title="Refresh dashboard">
@@ -150,9 +170,9 @@ export default function App() {
           className="panel"
           style={{
             marginBottom: 16,
-            borderColor: 'rgba(239,68,68,0.5)',
-            background: 'rgba(239,68,68,0.12)',
-            color: '#fecaca',
+            borderColor: 'var(--banner-fraud-border)',
+            background: 'var(--banner-fraud-bg)',
+            color: 'var(--fraud-row-text)',
           }}
         >
           API Connection Notice: {error}
@@ -172,16 +192,19 @@ export default function App() {
             gap: 12,
             borderColor:
               lastBanner.status === 'APPROVED'
-                ? 'rgba(16, 185, 129, 0.4)'
-                : 'rgba(239, 68, 68, 0.65)',
+                ? 'var(--banner-safe-border)'
+                : 'var(--banner-fraud-border)',
             background:
               lastBanner.status === 'APPROVED'
-                ? 'rgba(16, 185, 129, 0.08)'
-                : 'rgba(239, 68, 68, 0.14)',
+                ? 'var(--banner-safe-bg)'
+                : 'var(--banner-fraud-bg)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem' }}>
-            <Zap size={15} color={lastBanner.status === 'APPROVED' ? '#10b981' : '#ef4444'} />
+            <Zap
+              size={15}
+              color={lastBanner.status === 'APPROVED' ? 'var(--accent-green)' : 'var(--accent-red)'}
+            />
             <span>
               Evaluated <strong className="mono">{lastBanner.ref}</strong> ({lastBanner.merchant} ·{' '}
               <strong className="mono">{formatCurrency(lastBanner.amount)}</strong>)
@@ -199,22 +222,22 @@ export default function App() {
         <div className="kpi-card">
           <div className="kpi-header">
             <span>Total Transactions Today</span>
-            <Activity size={16} color="#3b82f6" />
+            <Activity size={16} color="var(--accent-blue)" />
           </div>
           <div className="kpi-value tabular">
             {summary?.transactions_today ?? summary?.total_transactions ?? 0}
           </div>
           <div className="kpi-foot">
-            {formatCurrency(summary?.total_volume)} monitored across {summary?.total_transactions ?? 0} records
+            {formatCurrency(summary?.total_volume)} monitored ({summary?.total_transactions ?? 0} total)
           </div>
         </div>
 
         <div className="kpi-card alert-card">
           <div className="kpi-header">
             <span>Fraudulent Attempts Blocked</span>
-            <ShieldAlert size={16} color="#ef4444" />
+            <ShieldAlert size={16} color="var(--accent-red)" />
           </div>
-          <div className="kpi-value tabular" style={{ color: '#fca5a5' }}>
+          <div className="kpi-value tabular" style={{ color: 'var(--kpi-danger-text)' }}>
             {summary?.fraud_attempts_blocked ??
               (summary?.flagged_count ?? 0) + (summary?.blocked_count ?? 0)}
           </div>
@@ -227,9 +250,9 @@ export default function App() {
         <div className="kpi-card alert-card">
           <div className="kpi-header">
             <span>Exposure Prevented</span>
-            <Ban size={16} color="#f87171" />
+            <Ban size={16} color="var(--accent-red)" />
           </div>
-          <div className="kpi-value tabular" style={{ color: '#fecaca' }}>
+          <div className="kpi-value tabular" style={{ color: 'var(--kpi-danger-text)' }}>
             {formatCurrency(summary?.prevented_exposure)}
           </div>
           <div className="kpi-foot">{summary?.open_flags ?? 0} open Fraud_Flags awaiting review</div>
@@ -238,9 +261,9 @@ export default function App() {
         <div className="kpi-card">
           <div className="kpi-header">
             <span>Avg ML Scoring Latency</span>
-            <Zap size={16} color="#10b981" />
+            <Zap size={16} color="var(--accent-green)" />
           </div>
-          <div className="kpi-value mono" style={{ color: '#6ee7b7' }}>
+          <div className="kpi-value mono" style={{ color: 'var(--kpi-success-text)' }}>
             {summary?.avg_inference_ms ?? '—'} ms
           </div>
           <div className="kpi-foot">
@@ -250,13 +273,13 @@ export default function App() {
       </section>
 
       {/* Central Live Feed (50 latest) + Side Transaction Simulator */}
-      <section className="workspace-split" style={{ marginBottom: 20 }}>
+      <section className="workspace-split" style={{ marginBottom: 18 }}>
         <div className="panel">
           <div className="panel-head">
             <div>
               <h2 className="panel-title">Live Transaction Feed (Latest 50)</h2>
               <div className="panel-sub">
-                Safe rows (<span className="mono">is_fraud = false</span>) highlight green · Fraudulent rows (<span className="mono">is_fraud = true</span>) highlight bold red with an alert icon
+                Safe transfers (<span className="mono">is_fraud = false</span>) highlight green · Fraudulent transfers (<span className="mono">is_fraud = true</span>) highlight bold red with an alert icon
               </div>
             </div>
 
@@ -323,7 +346,7 @@ export default function App() {
                   transactions.map((tx) => {
                     const isFraud = Boolean(tx.is_fraud) || tx.status === 'FLAGGED' || tx.status === 'BLOCKED'
                     const pct = (tx.fraud_probability * 100).toFixed(1)
-                    const barColor = isFraud ? '#ef4444' : '#10b981'
+                    const barColor = isFraud ? 'var(--accent-red)' : 'var(--accent-green)'
 
                     return (
                       <tr
@@ -337,9 +360,9 @@ export default function App() {
                         <td className="mono" style={{ fontSize: '0.78rem' }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             {isFraud ? (
-                              <AlertTriangle size={14} color="#ef4444" aria-label="Fraud alert" />
+                              <AlertTriangle size={14} color="var(--accent-red)" aria-label="Fraud alert" />
                             ) : (
-                              <CheckCircle2 size={14} color="#10b981" aria-label="Safe" />
+                              <CheckCircle2 size={14} color="var(--accent-green)" aria-label="Safe" />
                             )}
                             {tx.transaction_ref}
                           </span>
@@ -361,7 +384,7 @@ export default function App() {
                             {tx.location_city}, {tx.location_country}
                           </div>
                           {tx.location_country !== tx.home_country && (
-                            <div style={{ fontSize: '0.71rem', color: '#fca5a5' }}>
+                            <div style={{ fontSize: '0.71rem', color: 'var(--fraud-sub-text)' }}>
                               Cross-border (Home: {tx.home_country})
                             </div>
                           )}

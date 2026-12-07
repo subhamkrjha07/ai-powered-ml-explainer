@@ -113,29 +113,29 @@ export function SimulateSidebar({ accounts, onEvaluated }) {
           </select>
         </label>
 
-        {error && (
-          <div style={{ color: '#fca5a5', fontSize: '0.8rem' }}>{error}</div>
-        )}
+      {error && (
+        <div style={{ color: 'var(--fraud-sub-text)', fontSize: '0.8rem' }}>{error}</div>
+      )}
 
-        <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center', marginTop: 4 }} disabled={submitting}>
-          <Send size={14} /> {submitting ? 'Evaluating...' : 'Submit Transaction'}
-        </button>
-      </form>
+      <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center', marginTop: 4 }} disabled={submitting}>
+        <Send size={14} /> {submitting ? 'Evaluating...' : 'Submit Transaction'}
+      </button>
+    </form>
 
-      {result && (
-        <div
-          className="mini-box"
-          style={{
-            marginTop: 14,
-            borderColor: result.is_fraud ? 'rgba(239, 68, 68, 0.6)' : 'rgba(16, 185, 129, 0.45)',
-            background: result.is_fraud ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.08)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', color: result.is_fraud ? '#fecaca' : '#a7f3d0' }}>
-              {result.is_fraud ? <AlertTriangle size={15} color="#ef4444" /> : <CheckCircle2 size={15} color="#10b981" />}
-              Verdict: {result.verdict} (pred={result.prediction})
-            </span>
+    {result && (
+      <div
+        className="mini-box"
+        style={{
+          marginTop: 14,
+          borderColor: result.is_fraud ? 'var(--banner-fraud-border)' : 'var(--banner-safe-border)',
+          background: result.is_fraud ? 'var(--banner-fraud-bg)' : 'var(--banner-safe-bg)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem', color: result.is_fraud ? 'var(--fraud-row-text)' : 'var(--kpi-success-text)' }}>
+            {result.is_fraud ? <AlertTriangle size={15} color="var(--accent-red)" /> : <CheckCircle2 size={15} color="var(--accent-green)" />}
+            Verdict: {result.verdict} (pred={result.prediction})
+          </span>
             <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
               {result.inference_ms} ms
             </span>

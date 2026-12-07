@@ -59,8 +59,8 @@ export function TransactionDrawer({ transaction, onClose, onFlagUpdated }) {
         <div
           className="mini-box"
           style={{
-            borderColor: isAlert ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.35)',
-            background: isAlert ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.06)',
+            borderColor: isAlert ? 'var(--banner-fraud-border)' : 'var(--banner-safe-border)',
+            background: isAlert ? 'var(--banner-fraud-bg)' : 'var(--banner-safe-bg)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -127,7 +127,7 @@ export function TransactionDrawer({ transaction, onClose, onFlagUpdated }) {
             </div>
             <div className="mini-box">
               <div className="mini-box-label">Prior Flags (30d)</div>
-              <div className="mini-box-val mono" style={{ color: beh?.prior_flags_30d > 0 ? '#fca5a5' : undefined }}>
+              <div className="mini-box-val mono" style={{ color: beh?.prior_flags_30d > 0 ? 'var(--kpi-danger-text)' : undefined }}>
                 {beh ? beh.prior_flags_30d : '—'}
               </div>
             </div>
