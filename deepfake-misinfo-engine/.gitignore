@@ -1,9 +1,0 @@
-.env
-__pycache__/
-*.py[cod]
-*.pt
-*.pth
-*.onnx
-*.bin
-node_modules/
-.next/
